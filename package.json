@@ -1,7 +1,7 @@
 {
   "name": "nova-browser",
   "productName": "Nova Browser",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Trình duyệt web nhẹ: nhiều tab, lịch sử, bookmark, chế độ đọc. Plugin tải kèm. Không quảng cáo, không thu thập dữ liệu.",
   "homepage": "https://github.com/X50Universe/nova-browser",
   "repository": {
