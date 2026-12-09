@@ -320,14 +320,36 @@ function publicTab(tab) {
   };
 }
 
-function broadcast() {
+let broadcastTimer = null;
+let sessionSaveTimer = null;
+
+/**
+ * Gui trang thai tab xuong UI.
+ * Debounce: tranh render lai hang chuc lan luc trang load (title/favicon/nav).
+ * saveSession tach rieng — khong ghi dia moi lan broadcast (nguyen nhan lag).
+ */
+function broadcast(opts = {}) {
   if (!db) return;
-  send('tabs:update', {
-    tabs: [...tabs.values()].map(publicTab),
-    activeId,
-    settings: db.getSettings(),
-  });
-  saveSession();
+  const flush = () => {
+    broadcastTimer = null;
+    send('tabs:update', {
+      tabs: [...tabs.values()].map(publicTab),
+      activeId,
+      settings: db.getSettings(),
+    });
+  };
+  if (opts.immediate) {
+    if (broadcastTimer) clearTimeout(broadcastTimer);
+    flush();
+  } else if (!broadcastTimer) {
+    broadcastTimer = setTimeout(flush, 48);
+  }
+  if (opts.saveSession === false) return;
+  if (sessionSaveTimer) return;
+  sessionSaveTimer = setTimeout(() => {
+    sessionSaveTimer = null;
+    try { saveSession(); } catch { /* ignore */ }
+  }, 2000);
 }
 
 function syncNav(tab) {
@@ -346,18 +368,23 @@ function syncNav(tab) {
  * Hoi chinh trang lay server name that (location.origin + duong dan).
  * Tin cay hon viec doan tu chuoi URL: doc duoc ca truong hop redirect,
  * frame, hay trang dung javascript de doi giao dien.
+ * Debounce + bo qua frame con — tranh storm executeJavaScript (nguyen nhan lag).
  */
 function syncServer(tab) {
-  const wc = wcOf(tab);
-  if (!wc) return;
-  wc.executeJavaScript(
-    'location.origin === "null" ? String(location.href) : location.origin + location.pathname'
-  ).then((value) => {
-    if (typeof value !== 'string' || !value) return;
-    if (tab.server === value) return;
-    tab.server = value;
-    broadcast();
-  }).catch(() => { /* trang chua san sang, bo qua */ });
+  if (tab._serverSyncTimer) clearTimeout(tab._serverSyncTimer);
+  tab._serverSyncTimer = setTimeout(() => {
+    tab._serverSyncTimer = null;
+    const wc = wcOf(tab);
+    if (!wc) return;
+    wc.executeJavaScript(
+      'location.origin === "null" ? String(location.href) : location.origin + location.pathname'
+    ).then((value) => {
+      if (typeof value !== 'string' || !value) return;
+      if (tab.server === value) return;
+      tab.server = value;
+      broadcast({ saveSession: false });
+    }).catch(() => { /* trang chua san sang, bo qua */ });
+  }, 120);
 }
 
 function inputToUrl(input) {
@@ -491,7 +518,29 @@ function attachWebContents(tab, wcId) {
   tab.wcId = wcId;
   debugLog('tab', tab.id, 'attach wc', wcId);
 
-  wc.on('did-start-loading', () => { tab.loading = true; broadcast(); });
+  try {
+    // Chi throttle tab khong active — tab dang xem phai full FPS
+    if (typeof wc.setBackgroundThrottling === 'function') {
+      wc.setBackgroundThrottling(tab.id !== activeId);
+    }
+  } catch { /* ignore */ }
+
+  // Ctrl+R / Ctrl+Shift+R khi focus trong webview (menu accelerator khong bat duoc)
+  wc.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    if (!(input.control || input.meta) || input.alt) return;
+    if (String(input.key || '').toLowerCase() !== 'r') return;
+    event.preventDefault();
+    try {
+      if (input.shift) wc.reloadIgnoringCache();
+      else wc.reload();
+    } catch { /* ignore */ }
+  });
+
+  // Hot path: chi cap nhat UI, khong ghi session (debounce chung 2s / stop-loading)
+  const paint = () => broadcast({ saveSession: false });
+
+  wc.on('did-start-loading', () => { tab.loading = true; paint(); });
   wc.on('did-stop-loading', () => {
     tab.loading = false;
     tab.restoring = false;
@@ -499,7 +548,7 @@ function attachWebContents(tab, wcId) {
     sealAddressBarRoot(tab); // history=0 o goc — Back se dong tab, khong -1 ve blank
     syncNav(tab);
     syncServer(tab);
-    broadcast();
+    broadcast(); // cho phep saveSession (debounced)
   });
   wc.on('did-finish-loading', () => {
     tab.restoring = false;
@@ -507,9 +556,12 @@ function attachWebContents(tab, wcId) {
     sealAddressBarRoot(tab);
     syncNav(tab);
     syncServer(tab);
-    broadcast();
+    paint();
   });
-  wc.on('did-frame-finish-load', () => syncServer(tab));
+  // Chi main frame — iframe xong load khong can sync status bar
+  wc.on('did-frame-finish-load', (_e, _http, _url, isMainFrame) => {
+    if (isMainFrame) syncServer(tab);
+  });
 
   /**
    * Ghi lich su cua tab.
@@ -539,12 +591,12 @@ function attachWebContents(tab, wcId) {
   wc.on('page-title-updated', (_e, title) => {
     tab.title = title && title.trim() ? title.trim().slice(0, 120) : tab.url;
     recordVisit();
-    broadcast();
+    paint();
   });
   wc.on('page-favicon-updated', (_e, icons) => {
     const icon = Array.isArray(icons) && icons.find((i) => typeof i === 'string' && i.startsWith('data:') && i.length < 300000);
     tab.favicon = icon || null;
-    broadcast();
+    paint();
   });
 
   const onNavigate = (_e, url) => {
@@ -566,7 +618,7 @@ function attachWebContents(tab, wcId) {
     recordVisit();
     send('status', '');
     syncNav(tab);
-    broadcast();
+    paint();
   };
   wc.on('did-navigate', onNavigate);
   wc.on('did-navigate-in-page', (_e, url, isMainFrame) => {
@@ -580,11 +632,19 @@ function attachWebContents(tab, wcId) {
     tab.restoring = false;
     tab.programmaticNav = false;
     tab.url = url;
-    broadcast();
+    paint();
     send('toast', `Khong tai duoc ${url} — ${desc}`);
   });
 
-  wc.on('update-target-url', (_e, url) => send('status', url));
+  // Debounce: hover/link trong PDF/trang nang khong spam IPC moi frame
+  let statusUrlTimer = null;
+  wc.on('update-target-url', (_e, url) => {
+    if (statusUrlTimer) clearTimeout(statusUrlTimer);
+    statusUrlTimer = setTimeout(() => {
+      statusUrlTimer = null;
+      send('status', url || '');
+    }, 80);
+  });
   wc.on('render-process-gone', (_e, details) => send('toast', `Tab ${tab.title} bi dong (${details.reason})`));
   wc.on('will-navigate', (event, url) => {
     if (!/^(https?|file|about):/i.test(url)) return event.preventDefault();
@@ -765,7 +825,7 @@ function syncNow(wc, tab) {
   if (title && title.trim()) tab.title = title.trim().slice(0, 120);
   syncNav(tab);
   syncServer(tab);
-  broadcast();
+  broadcast({ saveSession: false });
 }
 
 function setActive(id) {
@@ -783,6 +843,15 @@ function setActive(id) {
   tab.lastActive = Date.now();
   // bam vao tab dang ngu -> phai boi day no
   if (tab.asleep) wakeTab(tab);
+  for (const t of tabs.values()) {
+    const wc = wcOf(t);
+    if (!wc || wc.isDestroyed()) continue;
+    try {
+      if (typeof wc.setBackgroundThrottling === 'function') {
+        wc.setBackgroundThrottling(t.id !== activeId);
+      }
+    } catch { /* ignore */ }
+  }
   broadcast();
 }
 
@@ -1455,6 +1524,15 @@ function watchDownload(item) {
     return;
   }
 
+  // Plugin (vd PDF Viewer) co the nuot download → mo trong tab
+  for (const fn of downloadInterceptors.slice()) {
+    try {
+      if (fn(item)) return;
+    } catch (err) {
+      debugLog('download interceptor', String(err));
+    }
+  }
+
   // will-download cho biet URL; dung no de lien voi yeu cau tao tu phia ta
   const wanted = dlPending.get(item.getURL()) || null;
   dlPending.delete(item.getURL());
@@ -1676,7 +1754,8 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      backgroundThrottling: true,
+      // false: UI + webview khong bi Chromium giam FPS khi keo/cuon (occlusion sai)
+      backgroundThrottling: false,
       webviewTag: true, // bat webview de trang web ve chung lop DOM voi giao dien
     },
   });
@@ -1714,6 +1793,7 @@ function createWindow() {
     delete prefs.preload;
     prefs.nodeIntegration = false;
     prefs.contextIsolation = true;
+    prefs.plugins = true; // PDF viewer Chromium
   });
 
   win.once('ready-to-show', () => {
@@ -1846,7 +1926,8 @@ function buildMenu() {
         { label: 'Tien', accelerator: 'Alt+Right', click: () => act('forward') },
         { label: 'Tab truoc', accelerator: 'Ctrl+Shift+Tab', click: () => cycleTab(-1) },
         { label: 'Tab sau', accelerator: 'Ctrl+Tab', click: () => cycleTab(1) },
-        { label: 'Tai lai', accelerator: 'F5', click: () => act('reload') },
+        { label: 'Tai lai', accelerator: 'CmdOrCtrl+R', click: () => act('reload') },
+        { label: 'Tai lai', accelerator: 'F5', visible: false, click: () => act('reload') },
         { label: 'Dung tai lai', click: () => act('stop') },
         { label: 'Tai lai manh', accelerator: 'CmdOrCtrl+Shift+R', click: () => act('hardReload') },
       ],
@@ -1969,10 +2050,53 @@ function moveTabTo(id, index) {
 async function openFileDialog() {
   const res = await dialog.showOpenDialog(win, {
     properties: ['openFile'],
-    filters: [{ name: 'Trang web', extensions: ['html', 'htm', 'mhtml'] }, { name: 'Tat ca', extensions: ['*'] }],
+    filters: [
+      { name: 'PDF', extensions: ['pdf'] },
+      { name: 'Trang web', extensions: ['html', 'htm', 'mhtml'] },
+      { name: 'Tat ca', extensions: ['*'] },
+    ],
   });
   if (res.canceled || !res.filePaths.length) return;
   createTab({ url: 'file:///' + res.filePaths[0].replace(/\\/g, '/'), active: true });
+}
+
+/** Plugin PDF / khac dang ky xu ly will-download (return true = da xu ly). */
+const downloadInterceptors = [];
+let pdfPluginEnabled = false;
+
+function pluginHostApi() {
+  return {
+    openTab: (url) => {
+      if (!url) return null;
+      return createTab({ url, active: true }).id;
+    },
+    toast: (msg) => send('toast', String(msg || '')),
+    getSession: () => tabSession(),
+    enablePdfInWebviews: (on) => {
+      pdfPluginEnabled = on !== false;
+      if (db) db.setSettings({ pdfViewer: pdfPluginEnabled });
+      broadcast();
+      send('toast', pdfPluginEnabled ? 'PDF Viewer: mo PDF trong tab' : 'PDF Viewer tat');
+    },
+    onWillDownload: (fn) => {
+      if (typeof fn !== 'function') return () => {};
+      downloadInterceptors.push(fn);
+      return () => {
+        const i = downloadInterceptors.indexOf(fn);
+        if (i >= 0) downloadInterceptors.splice(i, 1);
+      };
+    },
+    openPdfFile: async () => {
+      const res = await dialog.showOpenDialog(win, {
+        properties: ['openFile'],
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      });
+      if (res.canceled || !res.filePaths.length) return null;
+      const url = 'file:///' + res.filePaths[0].replace(/\\/g, '/');
+      createTab({ url, active: true });
+      return url;
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -2378,6 +2502,10 @@ if (!singleOk) {
   app.whenReady().then(() => {
     db = new Store(app.getPath('userData'));
     debugLog('store stats:', JSON.stringify(db.stats()));
+    try {
+      const gpu = app.getGPUFeatureStatus();
+      debugLog('gpu:', `compositing=${gpu.gpu_compositing} raster=${gpu.rasterization} canvas=${gpu['2d_canvas']}`);
+    } catch { /* ignore */ }
 
     // giao dien sang/toi theo he thong Windows
     nativeTheme.themeSource = db.getSettings().theme || 'system';
@@ -2415,15 +2543,25 @@ if (!singleOk) {
       appRoot: __dirname,
       log: debugLog,
       getSession: () => tabSession(),
+      buildHostApi: () => pluginHostApi(),
       onFeatureActivated: (p) => send('toast', 'Plugin "' + (p.meta && p.meta.name || p.id) + '" san sang'),
     });
-    PLUGINS.loadInstalled().then((ids) => {
+    PLUGINS.loadInstalled().then(async (ids) => {
       if (ids.length) send('toast', 'Da nap ' + ids.length + ' plugin Nova');
+      // PDF Viewer kem app: cai localPath neu chua co
+      if (!ids.includes('pdf-viewer') && !PLUGINS.isLoaded('pdf-viewer')) {
+        try {
+          await PLUGINS.installFromCatalog('pdf-viewer');
+          debugLog('auto-installed pdf-viewer');
+        } catch (err) {
+          debugLog('pdf-viewer auto-install', String(err));
+        }
+      }
     }).catch((err) => debugLog('plugins loadInstalled', String(err)));
 
-    session.defaultSession.on('will-download', (_event, item) => {
-      watchDownload(item);
-    });
+    const onDl = (_event, item) => { watchDownload(item); };
+    session.defaultSession.on('will-download', onDl);
+    tabSession().on('will-download', onDl);
 
     // Muc chua xong tu phien truoc dang doi trang thai, khong phai con chay
     dlRestore();
@@ -2431,6 +2569,15 @@ if (!singleOk) {
     registerIpc();
     buildMenu();
     createWindow();
+    // Mo URL / PDF tu argv: electron . https://.../file.pdf
+    const bootUrl = process.argv.find((a) => /^https?:\/\//i.test(a)
+      || (/^[a-zA-Z]:[\\/]/.test(a) && /\.pdf$/i.test(a)));
+    if (bootUrl) {
+      const url = /^https?:\/\//i.test(bootUrl)
+        ? bootUrl
+        : ('file:///' + path.resolve(bootUrl).replace(/\\/g, '/'));
+      setTimeout(() => createTab({ url, active: true }), 600);
+    }
     startAutoSleep();
     startMcpControl({
       listTabs: () => [...tabs.values()].map(publicTab),
