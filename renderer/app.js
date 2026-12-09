@@ -295,7 +295,8 @@ function ensureView(tab) {
   // Bat buoc: Bing/Google Sheets mo link bang target=_blank / window.open.
   // Thieu allowpopups → click "Sign-in" bi nuot, khong mo tab.
   wv.setAttribute('allowpopups', '');
-  wv.setAttribute('webpreferences', 'contextIsolation=yes, nodeIntegration=no, sandbox=yes, spellcheck=no');
+  // plugins=yes: Chromium PDF viewer (plugin pdf-viewer / mo link .pdf trong tab)
+  wv.setAttribute('webpreferences', 'contextIsolation=yes, nodeIntegration=no, sandbox=yes, spellcheck=no, plugins=yes');
 
   // QUAN TRONG: gan listener TRUOC khi gan src. Trang nhanh (about:blank, cache)
   // co the dom-ready truoc khi listener duoc gan -> main se khong bao gio nhan
@@ -1880,9 +1881,58 @@ document.addEventListener('keydown', (e) => {
 // su kien tu main process
 // ---------------------------------------------------------------------------
 
+let renderQueued = false;
+let lastRenderKey = '';
+
+/** Key cau truc tab — doi url/isStart/active moi full render. Title/favicon khong nam trong key. */
+function tabsStructureKey(s) {
+  return (s.tabs || []).map((t) => [
+    t.id, t.url, t.isStart || 0, t.asleep || 0, t.pinned || 0, t.incognito || 0,
+    t.internal || '', t.canGoBack || 0, t.canGoForward || 0, t.reader || 0,
+  ].join(':')).join('|') + '#' + (s.activeId || '');
+}
+
+/** Chi cap nhat chu/favicon/loading tren tab bar — khong rebuild slot/webview (tiet CPU). */
+function paintChrome(s) {
+  const byId = new Map((s.tabs || []).map((t) => [t.id, t]));
+  for (const el of els.tabs.children) {
+    const tab = byId.get(el.dataset.id);
+    if (!tab) continue;
+    el.classList.toggle('active', tab.id === s.activeId);
+    el.classList.toggle('loading', !!tab.loading);
+    el.classList.toggle('asleep', !!tab.asleep);
+    el.classList.toggle('pinned', !!tab.pinned);
+    el.classList.toggle('incognito', !!tab.incognito);
+    const title = el.querySelector('.title');
+    if (title) title.textContent = tab.title || prettyUrl(tab.url) || 'Trang mới';
+    const fav = el.querySelector('.fav');
+    if (fav && !tab.asleep) {
+      const next = tab.favicon || (!tab.isStart ? faviconFor(tab.url) : '');
+      if (next && fav.getAttribute('src') !== next) fav.setAttribute('src', next);
+    }
+  }
+  renderToolbar();
+  updateStatusBar();
+}
+
 bridge.onTabsUpdate((next) => {
   state = next;
-  render();
+  const structKey = tabsStructureKey(next);
+  if (structKey === lastRenderKey) {
+    paintChrome(next);
+    return;
+  }
+  if (renderQueued) {
+    lastRenderKey = structKey;
+    return;
+  }
+  renderQueued = true;
+  lastRenderKey = structKey;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    lastRenderKey = tabsStructureKey(state);
+    render();
+  });
 });
 bridge.onToast(toast);
 bridge.onRebindTabs(rebindTabs);

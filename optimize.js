@@ -10,24 +10,24 @@
 
 const FLAGS = {
   // Gom tien trinh theo site: nhieu trang cung domain se dung chung 1 tien trinh.
-  // Do doi nay: mat mot muc cach ly giua cac iframe khac origin tren cung trang.
   processPerSite: true,
-  // Gioi han so tien trinh renderer toan app (mac dinh Chromium ~32).
-  rendererProcessLimit: 8,
-  // Gioi han heap moi renderer + cho phep goi window.gc() de giai phong RAM.
-  jsFlags: '--max-old-space-size=384 --expose-gc',
-  // Gioi han cache dia Chromium (64MB)
-  diskCacheBytes: 64 * 1024 * 1024,
+  // Gioi han renderer — qua thap de thrash khi nhieu tab
+  rendererProcessLimit: 12,
+  // Khong --expose-gc: gc() thu cong de gay spike CPU
+  jsFlags: '--max-old-space-size=512',
+  // Cache dia lon hon -> it doc mang / it hitch
+  diskCacheBytes: 128 * 1024 * 1024,
 };
 
 const DISABLED_FEATURES = [
-  'Translate',                    // khong can dich trang
-  'BackForwardCache',             // giu cache trang trong bo nho
-  'MediaRouter',                  // cast trinh duyet sang TV
+  'Translate',
+  'BackForwardCache',
+  'MediaRouter',
   'OptimizationHints',
-  'AcceptCHFrame',                // client hints: it request thua
+  'AcceptCHFrame',
   'InterestFeedContentSuggestions',
-  'CalculateNativeWinOcclusion',  // it su kien nen tang background
+  // Windows + webview: occlusion sai -> cuon/keo bi "bop" FPS thap
+  'CalculateNativeWinOcclusion',
   'DialMediaRouteProvider',
   'AutofillServerCommunication',
   'CertificateTransparencyComponentUpdater',
@@ -37,8 +37,8 @@ function applyFlags() {
   const { app } = require('electron');
   const line = app.commandLine;
 
-  line.appendSwitch('disable-background-networking'); // tat component updater, variations...
-  line.appendSwitch('disable-breakpad');              // khong gui crash report
+  line.appendSwitch('disable-background-networking');
+  line.appendSwitch('disable-breakpad');
   line.appendSwitch('disable-component-update');
   line.appendSwitch('disable-domain-reliability');
   line.appendSwitch('disable-sync');
@@ -49,6 +49,14 @@ function applyFlags() {
   line.appendSwitch('renderer-process-limit', String(FLAGS.rendererProcessLimit));
   line.appendSwitch('js-flags', FLAGS.jsFlags);
   line.appendSwitch('disable-features', DISABLED_FEATURES.join(','));
+  // Ep GPU — KHONG dung disable-direct-composition (de day ve CPU, PDF/cuon nang)
+  line.appendSwitch('ignore-gpu-blocklist');
+  line.appendSwitch('enable-gpu-rasterization');
+  line.appendSwitch('enable-features', 'CanvasOopRasterization');
+  // KHONG bat enable-zero-copy tren AMD iGPU (jank)
+  if (process.platform === 'win32') {
+    line.appendSwitch('use-angle', 'd3d11');
+  }
   if (FLAGS.processPerSite) line.appendSwitch('process-per-site');
 }
 
