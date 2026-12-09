@@ -491,6 +491,18 @@ function attachWebContents(tab, wcId) {
   tab.wcId = wcId;
   debugLog('tab', tab.id, 'attach wc', wcId);
 
+  // Ctrl+R / Ctrl+Shift+R khi focus trong webview (menu accelerator khong bat duoc)
+  wc.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    if (!(input.control || input.meta) || input.alt) return;
+    if (String(input.key || '').toLowerCase() !== 'r') return;
+    event.preventDefault();
+    try {
+      if (input.shift) wc.reloadIgnoringCache();
+      else wc.reload();
+    } catch { /* ignore */ }
+  });
+
   wc.on('did-start-loading', () => { tab.loading = true; broadcast(); });
   wc.on('did-stop-loading', () => {
     tab.loading = false;
@@ -1455,6 +1467,15 @@ function watchDownload(item) {
     return;
   }
 
+  // Plugin (vd PDF Viewer) co the nuot download → mo trong tab
+  for (const fn of downloadInterceptors.slice()) {
+    try {
+      if (fn(item)) return;
+    } catch (err) {
+      debugLog('download interceptor', String(err));
+    }
+  }
+
   // will-download cho biet URL; dung no de lien voi yeu cau tao tu phia ta
   const wanted = dlPending.get(item.getURL()) || null;
   dlPending.delete(item.getURL());
@@ -1846,7 +1867,8 @@ function buildMenu() {
         { label: 'Tien', accelerator: 'Alt+Right', click: () => act('forward') },
         { label: 'Tab truoc', accelerator: 'Ctrl+Shift+Tab', click: () => cycleTab(-1) },
         { label: 'Tab sau', accelerator: 'Ctrl+Tab', click: () => cycleTab(1) },
-        { label: 'Tai lai', accelerator: 'F5', click: () => act('reload') },
+        { label: 'Tai lai', accelerator: 'CmdOrCtrl+R', click: () => act('reload') },
+        { label: 'Tai lai', accelerator: 'F5', visible: false, click: () => act('reload') },
         { label: 'Dung tai lai', click: () => act('stop') },
         { label: 'Tai lai manh', accelerator: 'CmdOrCtrl+Shift+R', click: () => act('hardReload') },
       ],
@@ -1969,10 +1991,53 @@ function moveTabTo(id, index) {
 async function openFileDialog() {
   const res = await dialog.showOpenDialog(win, {
     properties: ['openFile'],
-    filters: [{ name: 'Trang web', extensions: ['html', 'htm', 'mhtml'] }, { name: 'Tat ca', extensions: ['*'] }],
+    filters: [
+      { name: 'PDF', extensions: ['pdf'] },
+      { name: 'Trang web', extensions: ['html', 'htm', 'mhtml'] },
+      { name: 'Tat ca', extensions: ['*'] },
+    ],
   });
   if (res.canceled || !res.filePaths.length) return;
   createTab({ url: 'file:///' + res.filePaths[0].replace(/\\/g, '/'), active: true });
+}
+
+/** Plugin PDF / khac dang ky xu ly will-download (return true = da xu ly). */
+const downloadInterceptors = [];
+let pdfPluginEnabled = false;
+
+function pluginHostApi() {
+  return {
+    openTab: (url) => {
+      if (!url) return null;
+      return createTab({ url, active: true }).id;
+    },
+    toast: (msg) => send('toast', String(msg || '')),
+    getSession: () => tabSession(),
+    enablePdfInWebviews: (on) => {
+      pdfPluginEnabled = on !== false;
+      if (db) db.setSettings({ pdfViewer: pdfPluginEnabled });
+      broadcast();
+      send('toast', pdfPluginEnabled ? 'PDF Viewer: mo PDF trong tab' : 'PDF Viewer tat');
+    },
+    onWillDownload: (fn) => {
+      if (typeof fn !== 'function') return () => {};
+      downloadInterceptors.push(fn);
+      return () => {
+        const i = downloadInterceptors.indexOf(fn);
+        if (i >= 0) downloadInterceptors.splice(i, 1);
+      };
+    },
+    openPdfFile: async () => {
+      const res = await dialog.showOpenDialog(win, {
+        properties: ['openFile'],
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      });
+      if (res.canceled || !res.filePaths.length) return null;
+      const url = 'file:///' + res.filePaths[0].replace(/\\/g, '/');
+      createTab({ url, active: true });
+      return url;
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -2415,15 +2480,16 @@ if (!singleOk) {
       appRoot: __dirname,
       log: debugLog,
       getSession: () => tabSession(),
+      buildHostApi: () => pluginHostApi(),
       onFeatureActivated: (p) => send('toast', 'Plugin "' + (p.meta && p.meta.name || p.id) + '" san sang'),
     });
     PLUGINS.loadInstalled().then((ids) => {
       if (ids.length) send('toast', 'Da nap ' + ids.length + ' plugin Nova');
     }).catch((err) => debugLog('plugins loadInstalled', String(err)));
 
-    session.defaultSession.on('will-download', (_event, item) => {
-      watchDownload(item);
-    });
+    const onDl = (_event, item) => { watchDownload(item); };
+    session.defaultSession.on('will-download', onDl);
+    tabSession().on('will-download', onDl);
 
     // Muc chua xong tu phien truoc dang doi trang thai, khong phai con chay
     dlRestore();

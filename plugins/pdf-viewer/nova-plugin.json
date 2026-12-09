@@ -1,0 +1,8 @@
+{
+  "id": "pdf-viewer",
+  "name": "PDF Viewer",
+  "version": "1.0.0",
+  "type": "feature",
+  "main": "main.js",
+  "description": "Mo file PDF trong tab (Chromium PDF) — link .pdf khong ep tai ve."
+}

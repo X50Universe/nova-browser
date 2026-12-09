@@ -217,7 +217,10 @@ function createPluginManager(opts) {
     try { delete require.cache[require.resolve(mainFile)]; } catch { /* ignore */ }
     const mod = require(mainFile);
     if (typeof mod.activate === 'function') {
-      await mod.activate({ id, dir, log });
+      const hostApi = typeof opts.buildHostApi === 'function'
+        ? opts.buildHostApi({ id, dir, meta })
+        : { id, dir, log };
+      await mod.activate({ id, dir, log, ...hostApi });
     }
     loaded.set(id, { id, type: 'feature', dir, mod, meta });
     if (onFeatureActivated) onFeatureActivated(loaded.get(id));
@@ -228,6 +231,14 @@ function createPluginManager(opts) {
     const cat = await loadCatalog(true);
     const entry = (cat.plugins || []).find((p) => p.id === pluginId);
     if (!entry) throw new Error('khong co plugin trong catalog: ' + pluginId);
+    // Plugin kem app (localPath) — khong can downloadUrl
+    if (!entry.downloadUrl && entry.localPath) {
+      const src = path.isAbsolute(entry.localPath)
+        ? entry.localPath
+        : path.join(appRoot, entry.localPath);
+      if (!fs.existsSync(src)) throw new Error('localPath khong ton tai: ' + src);
+      return installLocalDir(src);
+    }
     if (!entry.downloadUrl) throw new Error('plugin chua co downloadUrl (cau hinh catalog)');
 
     ensureRoot();

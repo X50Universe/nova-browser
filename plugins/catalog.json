@@ -3,6 +3,17 @@
   "note": "Catalog plugin Nova. downloadUrl lay tu env/CD — khong hardcode partner URL trong main.js. Thieu downloadUrl = chi hien thi, chua tai duoc.",
   "plugins": [
     {
+      "id": "pdf-viewer",
+      "name": "PDF Viewer",
+      "version": "1.0.0",
+      "type": "feature",
+      "description": "Mo PDF trong tab (khong ep tai ve). Kem app — cai 1 click.",
+      "provides": ["pdf", "pdf-viewer"],
+      "main": "main.js",
+      "localPath": "plugins/pdf-viewer",
+      "downloadUrl": ""
+    },
+    {
       "id": "trading",
       "name": "Trading bot",
       "version": "1.0.0",
