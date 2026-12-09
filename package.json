@@ -52,7 +52,7 @@
     "start:mcp": "node tools/start-with-mcp.js"
   },
   "devDependencies": {
-    "electron": "^44.0.0",
+    "electron": "^44.12.2",
     "electron-builder": "^26.0.0",
     "playwright-core": "^1.64.0"
   },
