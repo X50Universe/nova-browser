@@ -38,20 +38,41 @@ npm start
 
 Windows SmartScreen lần đầu: *More info → Run anyway*.
 
-## Build
+## Build (local)
 
 ```bash
 npm run dist          # Windows (NSIS + portable) → dist/
-npm run dist:linux    # Linux tar.gz → dist/
+npm run dist:linux    # Linux → dist/
 ```
 
 | Artifact | Ghi chú |
 | --- | --- |
 | `Nova Browser-*-x64.exe` | Cài Windows |
 | `Nova Browser-*-portable.exe` | Portable Windows |
-| `Nova Browser-*-x64.tar.gz` | Linux x64 |
+| `Nova Browser-*-x64.tar.gz` / `.AppImage` / `.deb` | Linux x64 (CI trên Ubuntu) |
 
-AppImage/`.deb` nên build trên máy Linux (symlink / `fpm`).
+## Release CI/CD (GitHub Actions)
+
+Workflows:
+
+- `.github/workflows/ci.yml` — test trên mọi push/PR `main`
+- `.github/workflows/release.yml` — build Windows + Linux, đăng **GitHub Release**
+
+Cách phát hành:
+
+```bash
+# dam bao package.json version khop (hoac de workflow sync tu tag)
+npm version 1.0.1 --no-git-tag-version
+git add package.json package-lock.json
+git commit -m "chore: bump 1.0.1"
+git tag v1.0.1
+git push origin main
+git push origin v1.0.1
+```
+
+Hoặc: Actions → **Release** → Run workflow → nhập version.
+
+Asset lên: https://github.com/X50Universe/nova-browser/releases
 
 ## Cấu trúc
 

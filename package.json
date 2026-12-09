@@ -4,6 +4,13 @@
   "version": "1.0.0",
   "description": "Trình duyệt web nhẹ: nhiều tab, lịch sử, bookmark, chế độ đọc. Plugin tải kèm. Không quảng cáo, không thu thập dữ liệu.",
   "homepage": "https://github.com/X50Universe/nova-browser",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/X50Universe/nova-browser.git"
+  },
+  "bugs": {
+    "url": "https://github.com/X50Universe/nova-browser/issues"
+  },
   "author": {
     "name": "Nova Browser"
   },
@@ -118,13 +125,23 @@
         {
           "target": "tar.gz",
           "arch": ["x64"]
+        },
+        {
+          "target": "AppImage",
+          "arch": ["x64"]
+        },
+        {
+          "target": "deb",
+          "arch": ["x64"]
         }
       ]
     },
     "publish": [
       {
-        "provider": "generic",
-        "url": "https://github.com/X50Universe/nova-browser/releases/latest/download"
+        "provider": "github",
+        "owner": "X50Universe",
+        "repo": "nova-browser",
+        "releaseType": "release"
       }
     ],
     "appx": {
