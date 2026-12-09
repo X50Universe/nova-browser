@@ -1,0 +1,31 @@
+---
+description: Nova Browser product UX — tabs bottom, Back closes root, heavy web apps
+alwaysApply: true
+---
+
+# Nova Browser — hướng sản phẩm
+
+## Tabs dưới
+- Thanh tab nằm **dưới** cửa sổ. UX Back/đóng tab phải nghĩ theo model mobile/tabs-bottom, không copy Chrome desktop thuần.
+
+## Back ở trang gốc
+- Mở URL từ thanh địa chỉ / ô trang mới = **trang gốc**.
+- Back khi còn history thật trong trang → `goBack` bình thường (sau khi user click link).
+- Back khi hết history thật / chỉ còn `about:blank` → **đóng tab**, kích hoạt tab bên trái.
+- Không `goBack` về blank (gây spinner + UI trang mới giả).
+- Feature/`nova://*` Back cũng đóng/restore theo cùng tinh thần (không mở tab thừa).
+
+## App web nặng
+- Ưu tiên chạy ổn các app kiểu Slack, SPA lớn: session webview, không phá navigation in-page/`pushState` bằng cách đóng tab nhầm.
+- Chỉ đóng tab ở “gốc”; sau khi user đi sâu trong app thì Back phải lui history trong app.
+
+## Plugin-first (không mono mãi)
+- Core chỉ giữ: tabs, omnibox, bookmarks, history, downloads, adblock, reader, session.
+- Tính năng mới / nặng (trading, wallet, telemetry-plus, tool riêng…) → **plugin** tải kèm từ catalog (`plugins.js` + `NOVA_PLUGIN_CATALOG_URL` / `plugins/catalog.json`).
+- Thiếu tính năng → UI/menu gọi `requireFeature` → cài plugin, **không** nhồi thêm vào một gói mono.
+- Chrome extension vẫn qua `session.extensions`; Nova feature-plugin = `nova-plugin.json` + `activate()`.
+
+## Implementation notes
+- Back luôn qua main (`bridge.back` / `nav:back`), không `webview.goBack()` ở renderer cho nút Back.
+- `fromAddressBar` + `allowInPageBack`: đừng bật `allowInPageBack` vì `pushState` / in-page; chỉ khi user click link (will-navigate thật).
+- Config/partner values → env (`.env.example`), không hardcode.

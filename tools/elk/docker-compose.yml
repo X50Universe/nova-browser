@@ -1,0 +1,33 @@
+services:
+  # ELK cho thong ke su dung cua Nova Browser.
+  # Chi can Logstash + Elasticsearch; Kibana la de xem, bo duoc neu
+  # ban muon nhe. Dung dong nghinh chua gi, chi de xem so lieu.
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+    ports: ["9200:9200"]
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.15.0
+    volumes:
+      - ./logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    # Chi nghe tren may nay. Cong nao bat ra ngoai deu khong can
+    # xac thuc gi ca - ai cung POST duoc so lieu vao cua ban.
+    ports: ["127.0.0.1:9600:9600"]   # <-- dan URL nay vao Nova
+    depends_on: [elasticsearch]
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.0
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    ports: ["5601:5601"]
+    depends_on: [elasticsearch]
+
+volumes:
+  es-data:

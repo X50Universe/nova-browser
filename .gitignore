@@ -1,0 +1,16 @@
+node_modules/
+dist/
+out/
+release/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+*.asar
+.nova-debug.log
+nova-debug.log
+*.appx
+store-pkg/*.appx
+

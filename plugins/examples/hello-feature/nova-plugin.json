@@ -1,0 +1,8 @@
+{
+  "id": "hello-feature",
+  "name": "Hello Feature",
+  "version": "1.0.0",
+  "type": "feature",
+  "main": "main.js",
+  "description": "Plugin mau — toast khi activate."
+}

@@ -1,0 +1,12 @@
+'use strict';
+const asar = require('@electron/asar');
+const fs = require('node:fs');
+const path = require('node:path');
+const p = path.join(__dirname, '..', 'dist', 'win-unpacked', 'resources', 'app.asar');
+const main = asar.extractFile(p, 'main.js').toString('utf8');
+const app = asar.extractFile(p, 'renderer/app.js').toString('utf8');
+console.log('asar bytes', fs.statSync(p).size);
+console.log('view-source', main.includes('nova://view-source'));
+console.log('close-safe', main.includes('Khong goi wc.close'));
+console.log('mousedown-close', app.includes('Dong o mousedown'));
+console.log('page:view-source ipc', main.includes("page:view-source"));

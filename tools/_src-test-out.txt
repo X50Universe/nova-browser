@@ -1,0 +1,72 @@
+﻿
+1. static — IPC / UI / menu
+  OK   INTERNAL_PAGES co nova://view-source
+  OK   co ham viewSource
+  OK   co ham togglePageDevTools
+  OK   co ham inspectPageElement
+  OK   co ham fetchPageSource
+  OK   ipcMain.handle page:view-source
+  OK   ipcMain.handle page:devtools
+  OK   ipcMain.handle page:inspect
+  OK   ipcMain.handle source:get
+  OK   preload expose viewSource
+  OK   preload expose pageDevTools
+  OK   preload expose pageInspect
+  OK   preload expose getSource
+  OK   preload invoke page:view-source
+  OK   preload invoke page:devtools
+  OK   preload invoke source:get
+  OK   app.js goi bridge.viewSource
+  OK   app.js goi bridge.pageDevTools
+  OK   app.js goi bridge.getSource
+  OK   app.js co renderViewSource
+  OK   MENU_ACTIONS viewSource
+  OK   MENU_ACTIONS devtools
+  OK   menu hamburger viewSource
+  OK   menu hamburger devtools
+  OK   co #int-src-wrap
+  OK   co #int-src-code
+  OK   co #src-copy
+  OK   CSS .src-code
+  OK   CSS data-page source
+  OK   menu Xem ma nguon trang + Ctrl+U
+  OK   F12 goi togglePageDevTools
+  OK   context-menu co Xem ma nguon
+  OK   context-menu co Kiem tra
+  OK   navigate giai phong sourceHtml khi roi trang
+  OK   SOURCE_MAX gioi han
+
+2. e2e — mo trang roi xem ma nguon
+  OK   trang mau da tai
+  OK   menu co muc Xem ma nguon
+  OK   menu co muc Developer Tools
+  OK   tab active la nova://view-source
+  OK   sourceOf tro ve trang goc
+  OK   tieu de bat dau view-source:
+  OK   intpage hien
+  OK   data-page=source
+  OK   int-src-wrap hien
+  OK   ma nguon chua marker
+  OK   ma nguon chua the h1
+  OK   hien URL goc
+  OK   hien kich thuoc
+  OK   source:get tra html
+  OK   source:get.url khop
+  OK   pageDevTools khong throw
+  OK   pageDevTools tra boolean
+  OK   roi trang -> source:get = null
+
+3. e2e — Back tu view-source ve tab goc
+  OK   dang o view-source truoc Back
+  OK   nut Back duoc bat tren view-source
+  OK   Back ve dung tab goc
+  OK   tab view-source da dong
+  OK   tab goc khong con internal
+
+4. e2e — dong tab bang nut X (mousedown)
+  OK   co it nhat 2 tab truoc khi dong
+  OK   dong tab bang nut X
+  OK   dong tab khong active bang nut X
+
+==============================================
+TAT CA DAT: 61 kiem tra

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "note": "Catalog plugin Nova. downloadUrl lay tu env/CD — khong hardcode partner URL trong main.js. Thieu downloadUrl = chi hien thi, chua tai duoc.",
+  "plugins": [
+    {
+      "id": "trading",
+      "name": "Trading bot",
+      "version": "1.0.0",
+      "type": "feature",
+      "description": "Bot giao dich — tach khoi core. Bat qua plugin + env key.",
+      "provides": ["trading"],
+      "main": "main.js",
+      "downloadUrl": ""
+    },
+    {
+      "id": "wallet",
+      "name": "Wallet",
+      "version": "1.0.0",
+      "type": "feature",
+      "description": "Vi blockchain — tach khoi core.",
+      "provides": ["wallet"],
+      "main": "main.js",
+      "downloadUrl": ""
+    },
+    {
+      "id": "telemetry-plus",
+      "name": "Telemetry Plus",
+      "version": "1.0.0",
+      "type": "feature",
+      "description": "Gui thong ke nang cao (tuy chon).",
+      "provides": ["telemetry-plus"],
+      "main": "main.js",
+      "downloadUrl": ""
+    }
+  ]
+}

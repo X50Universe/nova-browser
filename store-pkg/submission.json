@@ -1,0 +1,7 @@
+{
+  "name": "Nova Browser",
+  "version": "1.0.0",
+  "appx": "dist\\Nova Browser-1.0.0-appx.appx",
+  "privacy": "store-site\\privacy.html",
+  "generatedAt": "2026-11-07T04:19:30.336Z"
+}
